@@ -16,6 +16,8 @@ package metadatastore
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -290,4 +292,27 @@ func TestRegistry(t *testing.T) {
 			assert.Error(t, err)
 		}
 	}
+}
+
+func TestRegistryConcurrentAccess(t *testing.T) {
+	t.Parallel()
+
+	r := NewMetadataStoreRegistry(&fakeAPIClient{})
+	ctx := context.Background()
+
+	var wg sync.WaitGroup
+	for i := range 20 {
+		id := fmt.Sprintf("deployment-%d", i)
+		wg.Go(func() {
+			r.Register(&model.Deployment{Id: id})
+			r.Delete(id)
+		})
+		wg.Go(func() {
+			_, _ = r.GetDeploymentSharedMetadata(ctx, &service.GetDeploymentSharedMetadataRequest{
+				DeploymentId: id,
+				Key:          "key",
+			})
+		})
+	}
+	wg.Wait()
 }
